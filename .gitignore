@@ -5,3 +5,10 @@ __pycache__/
 credentials.json
 token.json
 alerts_state.json
+ngrok.exe
+start_with_tunnel.bat
+.claude/
+spreadsheet_id.txt
+*.log
+server_out.log
+server_err.log
