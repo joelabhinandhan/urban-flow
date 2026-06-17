@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ 'dark' if settings.dark_mode else 'light' }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Urban Flow</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+</head>
+<body>
+<div class="ambient-bg" aria-hidden="true">
+  <div class="ambient-blob ambient-blob-1"></div>
+  <div class="ambient-blob ambient-blob-2"></div>
+  <div class="ambient-blob ambient-blob-3"></div>
+  <div class="ambient-blob ambient-blob-4"></div>
+  <div class="ambient-blob ambient-blob-5"></div>
+</div>
+<div class="app">
+  <div class="mobile-overlay" id="mobile-overlay" onclick="toggleMobileSidebar()"></div>
+
+  <!-- ═══ SIDEBAR ═══ -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <div class="sb-logo">
+        <img src="/static/workplace.png" alt="UF" onerror="this.style.display='none';this.parentElement.textContent='UF'">
+      </div>
+      <div class="sb-brand-name"><span class="brand-dot"></span>UrbanFlow</div>
+    </div>
+
+    <div class="sb-section-label">Main Menu</div>
+    <button class="sb-item active" onclick="setActiveNav(this)">
+      <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span class="sb-label">Dashboard</span>
+    </button>
+    <button class="sb-item" onclick="setActiveNav(this);showModal('upload-modal')">
+      <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <span class="sb-label">Upload Roster</span>
+    </button>
+    <button class="sb-item" onclick="setActiveNav(this);showModal('addshift-modal')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <span class="sb-label">Add Shift</span>
+      <span class="sb-item-badge">+</span>
+    </button>
+    <button class="sb-item" onclick="setActiveNav(this)">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span class="sb-label">Schedule</span>
+      {% if upcoming %}<span class="sb-item-badge">{{ upcoming|length }}</span>{% endif %}
+    </button>
+
+    <div class="sb-section-label">Quick Actions</div>
+    <button class="sb-item" onclick="refreshBuses()">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+      <span class="sb-label">Refresh Buses</span>
+    </button>
+    {% if sheets_link %}
+    <a class="sb-item" href="{{ sheets_link }}" target="_blank" style="text-decoration:none">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span class="sb-label">Google Sheets</span>
+    </a>
+    {% endif %}
+
+    <div class="sb-section-label">System</div>
+    <button class="sb-item" onclick="showModal('settings-modal')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      <span class="sb-label">Settings</span>
+    </button>
+
+    <div class="sb-bottom">
+      <div class="sb-profile" onclick="showModal('settings-modal')">
+        <div class="sb-avatar">
+          <img src="/static/profile.jpg" alt="{{ name }}" id="sidebar-profile-img"
+               onerror="this.style.display='none';this.parentElement.textContent='{{ name[0] }}'">
+        </div>
+        <div>
+          <div class="sb-profile-name">{{ name }}</div>
+          <div class="sb-profile-role">{{ workplace }}</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ═══ MAIN ═══ -->
+  <div class="main">
+
+    <!-- PAGE HEADER -->
+    <div class="page-header">
+      <button class="hamburger-btn" id="hamburger-btn" onclick="toggleMobileSidebar()" aria-label="Open menu">☰</button>
+      <div>
+        <h1 class="page-title">{{ greeting }}</h1>
+        {% if sports_ticker and sports_ticker|length > 0 %}
+        <div class="page-subtitle sports-ticker" id="sports-ticker">
+          {% for item in sports_ticker %}
+          <span class="ticker-item {{ 'active' if loop.first else '' }}">{{ item }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="page-header-right">
+        <div class="page-weather">
+          <span class="pw-icon" id="ws-icon">{{ get_weather_icon(weather.description) if weather else '🌤️' }}</span>
+          <span class="pw-temp" id="ws-temp">{{ weather.temp if weather else '--' }}°C</span>
+        </div>
+        <div class="tb-profile" onclick="showModal('settings-modal')">
+          <div class="tb-avatar">
+            <img src="/static/profile.jpg" alt="{{ name }}" id="topbar-profile-img"
+                 onerror="this.style.display='none';this.parentElement.textContent='{{ name[0] }}'">
+          </div>
+        </div>
+        <button class="btn-outline" onclick="showModal('addshift-modal')">+ Add Shift</button>
+      </div>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content">
+
+      <!-- ═══ KPI STRIP: Next Shift / Weather / Hours This Month / Bank Holiday / Next Payday ═══ -->
+      <div class="kpi-strip">
+
+        <!-- Next Shift Countdown -->
+        <div class="card kpi-card card-glow">
+          <div class="card-title">Next Shift</div>
+          {% if next_shift %}
+          <div class="kpi-big-num">{{ next_shift.days }}d {{ next_shift.hours }}h</div>
+          <div class="kpi-caption">{{ next_shift.date }} · {{ next_shift.time }}</div>
+          {% else %}
+          <div class="kpi-holiday-empty">
+            <div class="kpi-holiday-emoji-muted">📅</div>
+            <div class="kpi-holiday-text muted">No shifts scheduled</div>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Today's Weather + Attire -->
+        <div class="card kpi-card card-glow">
+          <div class="card-title">Today's Weather</div>
+          {% if weather %}
+          <div class="kpi-weather-row">
+            <span class="kpi-weather-icon">{{ get_weather_icon(weather.description) }}</span>
+            <span class="kpi-weather-temp">{{ weather.temp }}°C</span>
+          </div>
+          <div class="kpi-caption">{{ weather.clothing.split('|')[0].strip() }}</div>
+          {% else %}
+          <div class="kpi-holiday-empty">
+            <div class="kpi-holiday-emoji-muted">🌤️</div>
+            <div class="kpi-holiday-text muted">Weather unavailable</div>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Hours This Month -->
+        <div class="card kpi-card card-glow">
+          <div class="card-title">Hours This Month</div>
+          <div class="kpi-big-num">{{ month_stats.hours }}h</div>
+          <div class="kpi-caption">{{ month_stats.days_worked }} day{% if month_stats.days_worked != 1 %}s{% endif %} worked</div>
+        </div>
+
+        <!-- Bank Holiday Alert -->
+        <div class="card kpi-card card-glow {{ 'kpi-holiday-active' if bank_holiday.has_alert else '' }}">
+          <div class="card-title">Bank Holiday</div>
+          {% if bank_holiday.has_alert %}
+          <div class="kpi-holiday-emoji">🎉</div>
+          <div class="kpi-holiday-text">{{ bank_holiday.date }} — Double Pay!</div>
+          <div class="kpi-holiday-sub">You're scheduled to work</div>
+          {% else %}
+          <div class="kpi-holiday-empty">
+            <div class="kpi-holiday-emoji-muted">📅</div>
+            <div class="kpi-holiday-text muted">No bank holidays soon</div>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Next Payday — flip clock -->
+        <div class="card kpi-card kpi-payday-flip card-glow" id="payday-flip-card">
+          <div class="kpi-flip-label">Next Payday</div>
+          <div class="kpi-flip-clock" id="payday-flip-clock">
+            <div class="kpi-flip-seg"><div class="kpi-flip-num" id="pf-days">--</div><div class="kpi-flip-unit">days</div></div>
+            <div class="kpi-flip-seg"><div class="kpi-flip-num" id="pf-hours">--</div><div class="kpi-flip-unit">hrs</div></div>
+            <div class="kpi-flip-seg"><div class="kpi-flip-num" id="pf-mins">--</div><div class="kpi-flip-unit">min</div></div>
+          </div>
+          <div class="kpi-flip-date" id="payday-flip-date">Thursday --</div>
+          <div class="kpi-flip-celebration hidden" id="payday-flip-celebration">🎉 Payday Today! 🎊</div>
+        </div>
+
+      </div><!-- end kpi-strip -->
+
+      <!-- ═══ UPCOMING SHIFTS ═══ -->
+      <div class="row4-grid">
+
+        <div class="card card-glow">
+          <div class="card-title">Upcoming Shifts</div>
+          <div class="so-cards">
+            {% if upcoming_cards and upcoming_cards|length > 0 %}
+              {% for card in upcoming_cards %}
+              <div class="so-card card-glow {{ 'so-card-next' if loop.first else '' }}" id="so-card-{{ card.id }}">
+                <button class="so-card-delete" onclick="deleteShift('{{ card.id }}', this)" title="Delete shift">×</button>
+                <div class="so-card-date">{{ card.date_label }}</div>
+                <div class="so-card-day">{{ card.day_name }}</div>
+                <div class="so-card-time">{{ card.time_label }}</div>
+                <div class="so-card-hours">{{ workplace }}</div>
+                <div class="so-card-status"><span class="dot"></span>Scheduled</div>
+              </div>
+              {% endfor %}
+            {% else %}
+              <div class="so-card-placeholder" onclick="showModal('upload-modal')">
+                <div class="plus">+</div>
+                <div>Upload Roster</div>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+
+      </div><!-- end row4-grid -->
+
+      <!-- ═══ ROW: Today's Prep / Overall Summary ═══ -->
+      <div class="row-prep-summary">
+
+        <!-- Today's Prep -->
+        <div class="card prep-card card-glow{% if not today_shift %} is-rest-day{% endif %}">
+          <div class="prep-header">
+            <span class="prep-title">Today's Prep</span>
+            <span class="prep-progress" id="prep-progress-label"></span>
+          </div>
+          {% if not today_shift %}
+          <div class="rest-day-content">
+            <div class="prep-rest-pills">
+              <div class="prep-pill">
+                <span class="prep-pill-icon">📅</span>
+                <span>{% if next_shift %}Next shift in {{ next_shift.days }} day{{ 's' if next_shift.days != 1 else '' }}{% else %}No upcoming shifts{% endif %}</span>
+              </div>
+              <div class="prep-pill">
+                <span class="prep-pill-icon">💰</span>
+                <span>Earned €{{ week_earned_so_far }} this week</span>
+              </div>
+            </div>
+
+            <div class="prep-sport-feed">
+              <div class="prep-sport-title">⚽🏎️ Today in Sport</div>
+              {% for item in today_in_sport %}
+              <div class="prep-sport-item">
+                <span class="prep-sport-text">{{ item.text }}</span>
+                {% if item.time %}<span class="prep-sport-time">{{ item.time }}</span>{% endif %}
+              </div>
+              {% endfor %}
+            </div>
+
+            <div class="rest-day">
+              <div class="rest-day-emoji">😴</div>
+              <div class="rest-day-title">Rest day — recharge!</div>
+              <div class="rest-day-sub">Enjoy your day off, {{ name }}</div>
+            </div>
+          </div>
+          {% else %}
+          <div class="journey-timeline">
+            <div class="timeline-step">
+              <div class="timeline-marker"><div class="timeline-dot">⏰</div><div class="timeline-line"></div></div>
+              <div class="timeline-content"><span class="timeline-label">Get ready</span><span class="timeline-time {% if not today_journey %}empty{% endif %}">{{ today_journey.get_ready if today_journey else '--:--' }}</span></div>
+            </div>
+            <div class="timeline-step">
+              <div class="timeline-marker"><div class="timeline-dot">🚪</div><div class="timeline-line"></div></div>
+              <div class="timeline-content"><span class="timeline-label">Leave home</span><span class="timeline-time {% if not today_journey %}empty{% endif %}">{{ today_journey.leave_home if today_journey else '--:--' }}</span></div>
+            </div>
+            <div class="timeline-step">
+              <div class="timeline-marker"><div class="timeline-dot">🚌</div><div class="timeline-line"></div></div>
+              <div class="timeline-content"><span class="timeline-label">Bus from Aldi Hamilton</span><span class="timeline-time {% if not today_journey %}empty{% endif %}">{{ today_journey.bus_departure if today_journey else '--:--' }}</span></div>
+            </div>
+            <div class="timeline-step">
+              <div class="timeline-marker"><div class="timeline-dot">🚃</div><div class="timeline-line"></div></div>
+              <div class="timeline-content"><span class="timeline-label">Luas from Abbey St</span><span class="timeline-time {% if not today_journey %}empty{% endif %}">{{ today_journey.luas_departure if today_journey else '--:--' }}</span></div>
+            </div>
+            <div class="timeline-step">
+              <div class="timeline-marker"><div class="timeline-dot">✅</div></div>
+              <div class="timeline-content"><span class="timeline-label">Arrive Circle K The Point</span><span class="timeline-time {% if not today_journey %}empty{% endif %}">{{ today_journey.work_arrival if today_journey else '--:--' }}</span></div>
+            </div>
+          </div>
+          {% if not today_journey %}
+          <div class="no-data">Upload roster to see today's journey times</div>
+          {% endif %}
+          <div id="prep-list"></div>
+          <div class="journey-stats">
+            <div class="journey-stat"><div class="journey-stat-val">~70</div><div class="journey-stat-lbl">mins total</div></div>
+            <div class="journey-stat"><div class="journey-stat-val">122</div><div class="journey-stat-lbl">Bus route</div></div>
+            <div class="journey-stat"><div class="journey-stat-val">Red</div><div class="journey-stat-lbl">Luas line</div></div>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Overall Summary -->
+        <div class="summary-card card-glow">
+          <div class="card-title" style="color:var(--dark-muted);margin-bottom:0">Overall Summary</div>
+
+          <div class="summary-section">
+            <div class="summary-section-label">This Week</div>
+            <div class="summary-grid">
+              <div class="stat-item">
+                <div class="stat-value">{{ week_stats.hours }}h</div>
+                <div class="stat-label">Hours Scheduled</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-value">€{{ week_stats.earnings }}</div>
+                <div class="stat-label">Est. Earnings</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-value">{{ week_stats.shift_count }}</div>
+                <div class="stat-label">Shifts</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="summary-divider"></div>
+
+          <div class="summary-section">
+            <div class="summary-section-label">This Month</div>
+            <div class="summary-grid">
+              <div class="stat-item">
+                <div class="stat-value">{{ month_stats.days_worked }}</div>
+                <div class="stat-label">Days Worked</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-value">{{ month_stats.hours }}h</div>
+                <div class="stat-label">Hours Worked</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-value">€{{ month_stats.earned }}</div>
+                <div class="stat-label">Total Earned</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="summary-footer">
+            <div class="summary-status">
+              {% if today_shift %}
+              <span class="status-dot working"></span><span>Working today</span>
+              {% else %}
+              <span class="status-dot rest"></span><span>Rest day</span>
+              {% endif %}
+            </div>
+            {% if streaks.current_streak > 0 %}
+            <div>🔥 {{ streaks.current_streak }} week{{ 's' if streaks.current_streak != 1 else '' }} streak</div>
+            {% endif %}
+          </div>
+        </div>
+
+      </div><!-- end row-prep-summary -->
+
+      <!-- ═══ SECTION 4+5: Weekly Progress / Weekly Pace + Weather Dublin connected below ═══ -->
+      <div class="progress-weather-group">
+
+        <div class="row-progress-pace">
+
+          <!-- Weekly Progress -->
+          <div class="card wpc-card card-glow">
+            <div class="card-title">Weekly Progress</div>
+            <div class="wpc-svg-wrap">
+              <svg width="100%" height="100%" viewBox="0 0 {{ weekly_progress.width }} {{ weekly_progress.height }}" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="wpcGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.55"/>
+                    <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.05"/>
+                  </linearGradient>
+                </defs>
+                {% for gl in weekly_progress.y_gridlines %}
+                <line x1="{{ weekly_progress.pad_x }}" y1="{{ gl.y }}" x2="{{ weekly_progress.width }}" y2="{{ gl.y }}" class="wpc-gridline"/>
+                <text x="6" y="{{ gl.y + 4 }}" class="wpc-y-label">{{ gl.hours }}h</text>
+                {% endfor %}
+                {% if weekly_progress.target_per_day > 0 %}
+                <line x1="{{ weekly_progress.pad_x }}" y1="{{ weekly_progress.target_y }}" x2="{{ weekly_progress.width }}" y2="{{ weekly_progress.target_y }}" class="wpc-target-line"/>
+                {% endif %}
+                <path d="{{ weekly_progress.area_d }}" class="wpc-area"/>
+                <path d="{{ weekly_progress.line_d }}" class="wpc-line"/>
+                {% for day in weekly_progress.days %}
+                <circle cx="{{ day.cx }}" cy="{{ day.cy }}" r="4" class="wpc-point {{ 'is-today' if day.is_today else '' }}">
+                  <title>{{ day.label }} {{ day.date }}: {{ day.hours }}h · €{{ day.earnings }}</title>
+                </circle>
+                <text x="{{ day.cx }}" y="{{ weekly_progress.baseline + 14 }}" class="wpc-x-label {{ 'is-today' if day.is_today else '' }}">{{ day.label }}</text>
+                {% endfor %}
+              </svg>
+            </div>
+          </div>
+
+          <!-- Weekly Pace -->
+          <div class="card pace-card card-glow">
+            <div class="pace-header">
+              <span class="pace-title">Weekly Pace</span>
+              <span class="pace-goal-tag">Goal: {{ weekly_pace.weekly_goal_hours }}h</span>
+            </div>
+            <div class="ring-wrap">
+              <svg viewBox="0 0 120 120" class="ring-svg">
+                <circle cx="60" cy="60" r="50" class="ring-bg"/>
+                <circle cx="60" cy="60" r="50" class="ring-projected" style="stroke-dasharray: {{ (weekly_pace.projected_pct / 100 * 314.159) | round(1) }} 314.159"/>
+                <circle cx="60" cy="60" r="50" class="ring-fg" style="stroke-dasharray: {{ (weekly_pace.pace_pct / 100 * 314.159) | round(1) }} 314.159"/>
+              </svg>
+              <div class="ring-center">
+                <div class="ring-pct">{{ weekly_pace.pace_pct }}%</div>
+                <div class="ring-sub">{{ weekly_pace.hours_so_far }}/{{ weekly_pace.weekly_goal_hours }}h</div>
+              </div>
+            </div>
+            <div class="pace-projection">
+              {% if weekly_pace.scheduled_hours > 0 %}Projected {{ weekly_pace.projected_hours }}h ({{ weekly_pace.projected_pct }}%) with {{ weekly_pace.scheduled_hours }}h scheduled{% else %}No more shifts scheduled this week{% endif %}
+            </div>
+            <div class="day-strip" id="day-strip">
+              {% for d in ['M','T','W','T','F','S','S'] %}
+              <div class="day-box" data-offset="{{ loop.index0 }}">{{ d }}</div>
+              {% endfor %}
+            </div>
+          </div>
+
+        </div><!-- end row-progress-pace -->
+
+        <!-- Weather Dublin — full width, visually connected below Weekly Progress -->
+        <div class="card weather-card card-glow">
+          <div class="card-title">Weather — Dublin</div>
+          {% if hourly_weather.current %}
+          <div class="wc-current">
+            <div class="wc-current-left">
+              <span class="wc-current-temp">{{ hourly_weather.current.temp }}°C</span>
+              <span class="wc-current-desc">{{ hourly_weather.current.emoji }} {{ hourly_weather.current.description }}</span>
+            </div>
+            <div class="wc-current-right">
+              Wind {{ hourly_weather.current.wind }} km/h · Humidity {{ hourly_weather.current.humidity }}% · Rain {{ hourly_weather.current.precip }}%
+            </div>
+          </div>
+          <div class="wc-hourly">
+            {% for h in hourly_weather.hourly %}
+            <div class="wc-hour{% if h.is_now %} is-now{% endif %}">
+              <div class="wc-hour-label">{{ h.label }}</div>
+              <div class="wc-hour-emoji">{{ h.emoji }}</div>
+              <div class="wc-hour-temp">{{ h.temp }}°</div>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="wc-daily">
+            {% for d in hourly_weather.daily %}
+            <div class="wc-day">
+              <div class="wc-day-name">{{ d.day }}</div>
+              <div class="wc-day-emoji">{{ d.emoji }}</div>
+              <div class="wc-day-temps">{{ d.high }}°/{{ d.low }}°</div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="no-data">Weather unavailable</div>
+          {% endif %}
+        </div>
+
+      </div><!-- end progress-weather-group -->
+
+      <!-- ═══ SECTION 6: Live Buses / Monthly Goal ═══ -->
+      <div class="row5-grid">
+
+        <!-- Live Buses & Shifts -->
+        <div class="card overview-card card-glow">
+          <div class="ov-header">
+            <div class="ov-title">Live Buses & Shifts</div>
+            <div class="ov-tabs">
+              <button class="ov-tab active" onclick="switchOvTab(this,'buses')">Buses</button>
+              <button class="ov-tab" onclick="switchOvTab(this,'shifts-list')">All Shifts</button>
+            </div>
+          </div>
+
+          <!-- Buses tab -->
+          <div id="tab-buses" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
+            <div class="uf-map-wrap">
+              <div id="uf-map" class="uf-map"></div>
+              <div class="uf-map-legend-overlay">
+                <div class="mleg"><span class="mleg-dot" style="background:#22C55E"></span>Home</div>
+                <div class="mleg"><span class="mleg-dot" style="background:#3B82F6"></span>Bus Stop</div>
+                <div class="mleg"><span class="mleg-dot" style="background:#A855F7"></span>Luas</div>
+                <div class="mleg"><span class="mleg-dot" style="background:#FF6B35"></span>Work</div>
+              </div>
+              <div class="uf-map-badge">~68 min total journey</div>
+            </div>
+            <div class="ov-bus-section">
+              <div class="ov-table-header grid-bus">
+                <div>Route</div><div>Destination</div><div>Due</div><div>Status</div>
+              </div>
+              <div id="buses-list-table" style="flex:1;overflow-y:auto">
+                {% if buses and buses.buses %}
+                  {% for bus in buses.buses %}
+                  <div class="ov-row grid-bus">
+                    <span class="bus-num-tag">{{ bus.route }}</span>
+                    <div class="bus-dest-name">{{ bus.destination }}</div>
+                    <div class="bus-time-due">{{ bus.due_display }}</div>
+                    <div class="bus-status {{ 'live' if bus.is_live else 'sched' }}">{{ bus.live_label }}</div>
+                  </div>
+                  {% endfor %}
+                {% else %}
+                  <div class="no-data">No buses due soon · Stop 833</div>
+                {% endif %}
+              </div>
+            </div>
+            <div style="font-size:9px;color:var(--label);padding-top:8px;border-top:1px solid var(--border);flex-shrink:0">
+              Stop 833 · Aldi Hamilton Gardens · Routes 122, 38, 38A, 39A
+            </div>
+          </div>
+
+          <!-- All shifts list tab -->
+          <div id="tab-shifts-list" style="flex:1;overflow:hidden;display:none;flex-direction:column">
+            <div class="ov-table-header" style="grid-template-columns:36px 1fr 80px 80px;display:grid;gap:10px">
+              <div>Date</div><div>Shift</div><div>Time</div><div style="text-align:right">Status</div>
+            </div>
+            <div style="flex:1;overflow-y:auto">
+              {% if upcoming and upcoming|length > 0 %}
+                {% for event in upcoming %}
+                <div class="ov-row" style="display:grid;grid-template-columns:36px 1fr 80px 80px;gap:10px;align-items:center">
+                  <div style="width:32px;height:32px;border-radius:7px;background:var(--gray-fill);display:flex;flex-direction:column;align-items:center;justify-content:center">
+                    <div style="font-size:12px;font-weight:700;color:var(--text);line-height:1">{{ event.start[8:10] }}</div>
+                    <div style="font-size:7px;font-weight:600;color:var(--muted);text-transform:uppercase">{{ ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][event.start[5:7]|int-1] }}</div>
+                  </div>
+                  <div>
+                    <div style="font-size:12px;font-weight:600;color:var(--text)">{{ event.title }}</div>
+                    <div style="font-size:10px;color:var(--muted)">Circle K The Point</div>
+                  </div>
+                  <div style="font-size:12px;font-weight:600;color:var(--text)">{{ event.start_time_display if event.start_time_display else (event.start[11:16] if event.start|length > 10 else 'All day') }}</div>
+                  <div style="text-align:right;display:flex;align-items:center;justify-content:flex-end;gap:6px"><span class="dot"></span><span style="font-size:11px;color:var(--muted)">Scheduled</span></div>
+                </div>
+                {% endfor %}
+              {% else %}
+                <div class="no-data">No shifts found. Upload your roster!</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Goal -->
+        <div class="card goal-card card-glow">
+          <div class="card-title">Monthly Goal</div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" class="ring-svg">
+              <circle cx="60" cy="60" r="50" class="ring-bg"/>
+              <circle cx="60" cy="60" r="50" class="ring-fg" style="stroke-dasharray: {{ (earnings.progress_pct / 100 * 314.159) | round(1) }} 314.159"/>
+            </svg>
+            <div class="ring-center">
+              <div class="ring-pct">{{ earnings.progress_pct }}%</div>
+              <div class="ring-sub">{{ earnings.hours_worked }}/{{ earnings.hours_goal }}h</div>
+            </div>
+          </div>
+          <div class="goal-stats">
+            <div>Hours Goal: <strong>{{ earnings.hours_goal }}h</strong></div>
+            <div>Earned: <strong>€{{ earnings.earned }}</strong></div>
+          </div>
+          <div class="net-pay-line">
+            Net pay (est.): <span class="np-val">{% if net_pay %}€{{ net_pay.net }}{% else %}—{% endif %}</span>
+            <div class="net-pay-disclaimer">{% if net_pay %}{{ net_pay.disclaimer }}{% else %}Set your payday info in Settings for an estimate{% endif %}</div>
+          </div>
+          <div class="goal-input-row">
+            <label for="goal-hours">🎯 Monthly goal (hrs)</label>
+            <input type="number" class="goal-input" id="goal-hours" value="{{ earnings.hours_goal }}" min="1" max="300">
+            <button class="pbtn" onclick="setGoal()">Set</button>
+          </div>
+        </div>
+
+      </div><!-- end row5-grid (buses + goal) -->
+
+      <!-- ═══ SECTION 7: Calendar / Payday Breakdown ═══ -->
+      <div class="row-cal-payday">
+
+        <!-- Shift Calendar -->
+        <div class="card watchlist-card card-glow" id="cal-card">
+          <div class="cal-header">
+            <button class="cal-nav-btn" id="cal-prev" onclick="navCalendar(-1)">‹</button>
+            <div class="cal-month-label" id="cal-month-label">{{ calendar_data.month_label }}</div>
+            <button class="cal-nav-btn" id="cal-next" onclick="navCalendar(1)">›</button>
+          </div>
+          <div class="cal-daynames">
+            <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+          </div>
+          <div class="cal-grid" id="cal-grid"></div>
+          <div class="cal-popup hidden" id="cal-popup"></div>
+        </div>
+
+        <!-- Payday Breakdown -->
+        <div class="card payday-section-card card-glow">
+          <div class="card-title">Payday Breakdown</div>
+          {% if payday.configured %}
+          {% set payday_end = payday.next_payday %}
+          {% set shifts_before_payday = upcoming|selectattr('start', 'le', payday_end)|list %}
+          {% set shift_count = shifts_before_payday|length %}
+          {% set avg_per_shift = (payday.scheduled_pay / shift_count) if shift_count > 0 else 0 %}
+          {% set remaining_gross = payday.projected_gross - payday.earned_so_far %}
+          {% set daily_needed = (remaining_gross / payday.days_until) if payday.days_until > 0 else 0 %}
+          {% set motivation_msg = "" %}
+          {% if payday.days_until <= 2 %}{% set motivation_msg = "Nearly there – only " ~ payday.days_until ~ " day" ~ ("s" if payday.days_until != 1 else "") ~ " to payday!" %}
+          {% elif payday.days_until <= 5 %}{% set motivation_msg = "Payday approaching – " ~ payday.days_until ~ " days left. Keep going!" %}
+          {% elif payday.days_until <= 10 %}{% set motivation_msg = "On track – " ~ payday.days_until ~ " days until payday." %}
+          {% else %}{% set motivation_msg = "Plenty of time – " ~ payday.days_until ~ " days to payday." %}
+          {% endif %}
+
+          <div class="psd-hero">
+            <div class="psd-days">{{ payday.days_until }}</div>
+            <div class="psd-days-label">days to payday</div>
+          </div>
+          <div class="psd-date">{{ payday.next_payday }}</div>
+          <div class="psd-bar-wrap">
+            <div class="psd-bar-fill" style="width:{{ payday.period_progress_pct }}%"></div>
+          </div>
+          <div class="psd-bar-label">{{ payday.period_progress_pct }}% through pay period</div>
+          <div class="psd-rows">
+            <div class="psd-row"><span>Earned so far</span><strong>€{{ payday.earned_so_far }}</strong></div>
+            <div class="psd-row"><span>Scheduled pay</span><strong>€{{ payday.scheduled_pay }}</strong></div>
+            <div class="psd-row psd-total"><span>Projected gross</span><strong>€{{ payday.projected_gross }}</strong></div>
+            <div class="psd-row psd-row-extra"><span>Shifts before payday</span><strong>{{ shift_count }}</strong></div>
+            <div class="psd-row psd-row-extra"><span>Avg per shift</span><strong>€{{ "%.2f"|format(avg_per_shift) }}</strong></div>
+            <div class="psd-row psd-row-extra"><span>Daily to target</span><strong>€{{ "%.2f"|format(daily_needed) }}</strong></div>
+          </div>
+          {% if net_pay %}
+          <div class="psd-net">Net (est.): €{{ net_pay.net }} <span class="psd-net-note">{{ net_pay.disclaimer }}</span></div>
+          {% endif %}
+          <div class="psd-motivation">{{ motivation_msg }}</div>
+          {% else %}
+          <div class="psd-unconfigured">
+            <div class="psd-unc-icon">💳</div>
+            <div class="psd-unc-text">Configure payday in Settings to see your breakdown</div>
+            <button class="pbtn" onclick="showModal('settings-modal')">Open Settings</button>
+          </div>
+          {% endif %}
+          {% if recent_shifts and recent_shifts|length > 0 %}
+          <div class="psd-recent">
+            <div class="psd-recent-title">Recent Shifts</div>
+            {% for rs in recent_shifts %}
+            <div class="psd-recent-item">• {{ rs.label }} — {{ rs.hours }}h — €{{ rs.pay }}</div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+
+      </div><!-- end row-cal-payday -->
+
+    </div><!-- end content -->
+  </div><!-- end main -->
+</div><!-- end app -->
+
+<!-- ═══ MODALS ═══ -->
+
+<!-- Add Shift Modal -->
+<div class="modal-overlay hidden" id="addshift-modal" onclick="if(event.target===this)hideModal('addshift-modal')">
+  <div class="modal-box">
+    <div class="modal-title">
+      ➕ Add a Shift
+      <button class="modal-close" onclick="hideModal('addshift-modal')">✕</button>
+    </div>
+    <div class="form-group"><label class="form-label">Date</label><input type="date" id="shift-date" class="form-input"></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Start time</label><input type="time" id="shift-start" class="form-input"></div>
+      <div class="form-group"><label class="form-label">End time</label><input type="time" id="shift-end" class="form-input"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Note (optional)</label><input type="text" id="shift-note" class="form-input" placeholder="e.g. Called in by manager"></div>
+    <button class="pbtn" onclick="addManualShift()">Save shift + calculate times</button>
+    <div id="shift-result" class="hidden" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- Upload Roster Modal -->
+<div class="modal-overlay hidden" id="upload-modal" onclick="if(event.target===this)hideModal('upload-modal')">
+  <div class="modal-box">
+    <div class="modal-title">
+      📸 Upload Roster
+      <button class="modal-close" onclick="hideModal('upload-modal')">✕</button>
+    </div>
+    <div class="upload-zone" onclick="document.getElementById('file-input').click()">
+      <div style="font-size:32px;margin-bottom:8px">📸</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px">Tap to upload roster photo</div>
+      <div style="font-size:11px;color:var(--muted)">Or send a photo to your Telegram bot!</div>
+      <input type="file" id="file-input" accept="image/*" capture="environment" style="display:none" onchange="uploadRoster(this)">
+    </div>
+    <div id="upload-progress" class="prog-box hidden">
+      <div class="pstep" id="step-upload">Uploading photo...</div>
+      <div class="pstep" id="step-claude">Claude AI reading roster...</div>
+      <div class="pstep" id="step-calendar">Saving to Google Calendar...</div>
+      <div class="pstep" id="step-sheets">Saving to Google Sheets...</div>
+      <div class="pstep" id="step-done">Done!</div>
+    </div>
+    <div id="upload-result" class="hidden" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay hidden" id="settings-modal" onclick="if(event.target===this)hideModal('settings-modal')">
+  <div class="modal-box">
+    <div class="modal-title">
+      ⚙️ Settings
+      <button class="modal-close" onclick="hideModal('settings-modal')">✕</button>
+    </div>
+
+    <div class="sett-section">
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🌙</div>
+          <div><div class="sett-title">Dark mode</div><div class="sett-sub">Switch the dashboard to a dark theme</div></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="dark-mode-toggle" onchange="toggleDarkMode(this.checked)"><span class="tslider"></span></label>
+      </div>
+    </div>
+
+    <div class="sett-section">
+      <div class="prof-row">
+        <label for="profile-file" style="cursor:pointer">
+          <div class="prof-avatar"><img src="/static/profile.jpg" alt="{{ name }}" id="profile-preview" onerror="this.style.display='none';this.parentElement.textContent='{{ name[0] }}'"></div>
+        </label>
+        <input type="file" id="profile-file" accept="image/*" style="display:none" onchange="uploadProfilePhoto(this)">
+        <div style="flex:1"><div style="font-size:14px;font-weight:600;color:var(--text)">{{ name }}</div><div style="font-size:11px;color:var(--muted)">{{ workplace }}</div></div>
+        <label for="profile-file" class="btn-outline upbtn">Change photo</label>
+      </div>
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">⛽</div>
+          <div><div class="sett-title">Workplace photo</div><div class="sett-sub">Sidebar & corner logo</div></div>
+        </div>
+        <label for="workplace-file" class="btn-outline upbtn">Upload</label>
+        <input type="file" id="workplace-file" accept="image/*" style="display:none" onchange="uploadWorkplacePhoto(this)">
+      </div>
+    </div>
+
+    <div class="sett-section">
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">💬</div>
+          <div style="flex:1;margin-right:10px"><div class="sett-title">Quote style</div>
+            <select class="form-input" id="quote-style" onchange="saveSettings()" style="margin-top:6px;padding:6px 10px;font-size:12px">
+              <option value="rajinikanth">Rajinikanth dialogues</option>
+              <option value="motivational">Motivational quotes</option>
+              <option value="funny">Funny quotes</option>
+              <option value="mix">Mix of all</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sett-section">
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🌈</div>
+          <div style="flex:1;margin-right:10px"><div class="sett-title">Ambient Glow Colour</div>
+            <select class="form-input" id="ambient-glow-color" onchange="saveSettings();applyGlowTheme(this.value)" style="margin-top:6px;padding:6px 10px;font-size:12px">
+              <option value="blue">Blue</option>
+              <option value="red">Red</option>
+              <option value="purple">Purple</option>
+              <option value="green">Green</option>
+              <option value="orange">Orange</option>
+              <option value="pink">Pink</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sett-section">
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">⚡</div>
+          <div style="flex:1;margin-right:10px"><div class="sett-title">Weekly goal (hours)</div>
+            <input type="number" class="form-input" id="weekly-goal-hours" min="1" max="80" style="margin-top:6px;padding:6px 10px;font-size:12px" onchange="saveSettings()">
+          </div>
+        </div>
+      </div>
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">💰</div>
+          <div style="flex:1;margin-right:10px"><div class="sett-title">Payday reference date</div><div class="sett-sub">A date you were (or will be) paid — used to predict future paydays</div>
+            <input type="date" class="form-input" id="payday-reference" style="margin-top:6px;padding:6px 10px;font-size:12px" onchange="saveSettings()">
+          </div>
+        </div>
+      </div>
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🔁</div>
+          <div style="flex:1;margin-right:10px"><div class="sett-title">Pay frequency</div>
+            <select class="form-input" id="pay-frequency" style="margin-top:6px;padding:6px 10px;font-size:12px" onchange="saveSettings()">
+              <option value="weekly">Weekly</option>
+              <option value="fortnightly">Fortnightly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sett-section">
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🌅</div>
+          <div><div class="sett-title">Morning alert</div><div class="sett-sub">Daily greeting at 7am on shift days</div></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="alert-morning" onchange="saveSettings()"><span class="tslider"></span></label>
+      </div>
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🚪</div>
+          <div><div class="sett-title">Leave-now alert</div><div class="sett-sub">Nudge when it's time to head out</div></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="alert-leave-now" onchange="saveSettings()"><span class="tslider"></span></label>
+      </div>
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🌧️</div>
+          <div><div class="sett-title">Rain alert</div><div class="sett-sub">Umbrella reminder before your shift</div></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="alert-rain" onchange="saveSettings()"><span class="tslider"></span></label>
+      </div>
+    </div>
+
+    <div class="sett-section">
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">📱</div>
+          <div style="flex:1"><div class="sett-title">Phone Dashboard URL</div><div class="url-box">{{ dashboard_url }}</div><div style="font-size:10px;color:var(--muted);margin-top:3px">Same WiFi required</div></div>
+        </div>
+      </div>
+      <div class="sett-row">
+        <div class="sett-left">
+          <div class="sett-icon">🌐</div>
+          <div style="flex:1"><div class="sett-title">Public URL (ngrok)</div><div class="url-box">{{ ngrok_url if ngrok_url else 'Not active' }}</div><div style="font-size:10px;color:var(--muted);margin-top:3px">{% if ngrok_url %}Works from any device/network · changes on restart{% else %}Start with start_with_tunnel.bat to enable{% endif %}</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const HOURLY_RATE = {{ hourly_rate }};
+let SAVED_SETTINGS = {{ settings | tojson }};
+const CW = "{{ (weather.description or '') | lower if weather else '' }}";
+const CT = {{ weather.temp if weather else 15 }};
+const RAIN_MM = {{ weather.rain if weather else 0 }};
+const TODAY_SHIFT = {{ 'true' if today_shift else 'false' }};
+const TODAY_JOURNEY = {{ today_journey | tojson }};
+const UPCOMING_DATES = {{ (upcoming|map(attribute='start')|map('truncate',10,True,'',0)|list if upcoming else []) | tojson }};
+const CALENDAR_DATA = {{ calendar_data | tojson }};
+const WORKPLACE_NAME = {{ workplace | tojson }};
+let editingEventId = null;
+
+/* Weather */
+function gi(d){
+  if(!d)return'🌤️'; d=d.toLowerCase();
+  if(d.includes('thunder'))return'⛈️'; if(d.includes('drizzle'))return'🌦️';
+  if(d.includes('rain'))return'🌧️'; if(d.includes('snow'))return'❄️';
+  if(d.includes('mist')||d.includes('fog'))return'🌫️'; if(d.includes('clear'))return'☀️';
+  if(d.includes('few clouds'))return'🌤️'; if(d.includes('scattered'))return'⛅';
+  if(d.includes('cloud'))return'☁️'; return'🌤️';
+}
+
+/* Next Payday flip clock */
+function updatePaydayFlip(){
+  const card=document.getElementById('payday-flip-card');
+  if(!card)return;
+  const now=new Date();
+  const day=now.getDay();
+  const clockEl=document.getElementById('payday-flip-clock');
+  const dateEl=document.getElementById('payday-flip-date');
+  const celebEl=document.getElementById('payday-flip-celebration');
+
+  if(day===4){
+    card.classList.add('kpi-flip-today');
+    clockEl.classList.add('hidden');
+    dateEl.classList.add('hidden');
+    celebEl.classList.remove('hidden');
+    return;
+  }
+  card.classList.remove('kpi-flip-today');
+  clockEl.classList.remove('hidden');
+  dateEl.classList.remove('hidden');
+  celebEl.classList.add('hidden');
+
+  const daysUntilThu=(4-day+7)%7;
+  const target=new Date(now);
+  target.setDate(now.getDate()+daysUntilThu);
+  target.setHours(0,0,0,0);
+
+  const totalMins=Math.max(0,Math.floor((target-now)/60000));
+  document.getElementById('pf-days').textContent=String(Math.floor(totalMins/(60*24))).padStart(2,'0');
+  document.getElementById('pf-hours').textContent=String(Math.floor((totalMins%(60*24))/60)).padStart(2,'0');
+  document.getElementById('pf-mins').textContent=String(totalMins%60).padStart(2,'0');
+  dateEl.textContent='Thursday '+target.toLocaleDateString('en-IE',{day:'numeric',month:'short'});
+}
+
+/* Sports ticker — rotate F1/FIFA items every 8s with a fade */
+function startSportsTicker(){
+  const items=document.querySelectorAll('#sports-ticker .ticker-item');
+  if(items.length<=1)return;
+  let idx=0;
+  setInterval(()=>{
+    items[idx].classList.remove('active');
+    idx=(idx+1)%items.length;
+    items[idx].classList.add('active');
+  },8000);
+}
+
+/* Shift Calendar */
+let currentCalYear=CALENDAR_DATA.year, currentCalMonth=CALENDAR_DATA.month;
+let currentCalData=CALENDAR_DATA;
+
+function renderCalendarGrid(data){
+  currentCalYear=data.year; currentCalMonth=data.month;
+  currentCalData=data;
+  closeCalPopup();
+  const label=document.getElementById('cal-month-label');
+  if(label)label.textContent=data.month_label;
+  const grid=document.getElementById('cal-grid');
+  if(!grid)return;
+  grid.innerHTML='';
+
+  const firstOfMonth=new Date(data.year, data.month-1, 1);
+  const startOffset=(firstOfMonth.getDay()+6)%7; // Mon=0 .. Sun=6
+  const gridStart=new Date(data.year, data.month-1, 1-startOffset);
+  const todayStr=new Date().toISOString().split('T')[0];
+
+  for(let i=0;i<42;i++){
+    const cellDate=new Date(gridStart);
+    cellDate.setDate(gridStart.getDate()+i);
+    const dateStr=cellDate.toISOString().split('T')[0];
+    const info=data.days[dateStr]||{};
+    const isOtherMonth=cellDate.getMonth()!==(data.month-1);
+
+    const cell=document.createElement('div');
+    cell.className='cal-cell'+(isOtherMonth?' other-month':'')+(dateStr===todayStr?' is-today':'');
+    cell.dataset.date=dateStr;
+
+    let dots='';
+    if(info.upcoming)dots+='<span class="cal-dot upcoming"></span>';
+    if(info.completed)dots+='<span class="cal-dot completed"></span>';
+    if(info.holiday)dots+='<span class="cal-dot holiday"></span>';
+
+    cell.innerHTML=`<div class="cal-num">${cellDate.getDate()}</div><div class="cal-dots">${dots}</div>`;
+    cell.style.cursor='pointer';
+    cell.onclick=(e)=>{e.stopPropagation();toggleCalPopup(cell,dateStr,info);};
+    grid.appendChild(cell);
+  }
+}
+
+async function navCalendar(delta){
+  let m=currentCalMonth+delta, y=currentCalYear;
+  if(m<1){m=12;y--;} if(m>12){m=1;y++;}
+  try{
+    const res=await fetch(`/api/calendar-month?year=${y}&month=${m}`);
+    const data=await res.json();
+    renderCalendarGrid(data);
+  }catch(e){showToast('Could not load calendar');}
+}
+
+async function refreshCalendar(){
+  try{
+    const res=await fetch(`/api/calendar-month?year=${currentCalYear}&month=${currentCalMonth}`);
+    const data=await res.json();
+    renderCalendarGrid(data);
+  }catch(e){}
+}
+
+/* Inline calendar popup */
+function toggleCalPopup(cell,dateStr,info){
+  const popup=document.getElementById('cal-popup');
+  if(!popup)return;
+  if(!popup.classList.contains('hidden') && popup.dataset.date===dateStr){
+    closeCalPopup();
+    return;
+  }
+  openCalPopup(cell,dateStr,info);
+}
+
+function openCalPopup(cell,dateStr,info){
+  const popup=document.getElementById('cal-popup');
+  const card=document.getElementById('cal-card');
+  if(!popup||!card)return;
+
+  popup.dataset.date=dateStr;
+  popup.innerHTML=buildCalPopupContent(dateStr,info);
+  popup.classList.remove('hidden');
+
+  const cardRect=card.getBoundingClientRect();
+  const cellRect=cell.getBoundingClientRect();
+
+  let left=cellRect.left-cardRect.left;
+  const popupWidth=popup.offsetWidth;
+  const maxLeft=Math.max(card.clientWidth-popupWidth-8,8);
+  left=Math.min(Math.max(left,8),maxLeft);
+
+  let top=cellRect.bottom-cardRect.top+6;
+  const popupHeight=popup.offsetHeight;
+  if(top+popupHeight>card.clientHeight-8){
+    top=Math.max(cellRect.top-cardRect.top-popupHeight-6,8);
+  }
+
+  popup.style.left=left+'px';
+  popup.style.top=top+'px';
+}
+
+function closeCalPopup(){
+  const popup=document.getElementById('cal-popup');
+  if(!popup)return;
+  popup.classList.add('hidden');
+  delete popup.dataset.date;
+  popup.innerHTML='';
+}
+
+function buildCalPopupContent(dateStr,info){
+  const d=new Date(dateStr+'T00:00:00');
+  const hasShift=!!(info.upcoming||info.completed||info.holiday);
+
+  if(!hasShift){
+    const shortLabel=d.toLocaleDateString('en-IE',{day:'numeric',month:'short'});
+    return `
+      <div class="cal-popup-date">Add shift for ${shortLabel}?</div>
+      <div class="cal-popup-add-row">
+        <label>Start<input type="time" id="cal-popup-start"></label>
+        <label>End<input type="time" id="cal-popup-end"></label>
+      </div>
+      <div class="cal-popup-actions">
+        <button class="cal-popup-btn cal-popup-btn-primary" onclick="addShiftInline('${dateStr}')">+ Add Shift</button>
+        <button class="cal-popup-btn" onclick="closeCalPopup()">Cancel</button>
+      </div>`;
+  }
+
+  const fullLabel=d.toLocaleDateString('en-IE',{weekday:'long',day:'numeric',month:'long'});
+  let rows='';
+  if(info.holiday)rows+=`<div class="cal-popup-row">🔴 Bank Holiday — ${info.holiday}</div>`;
+  if(info.upcoming){
+    rows+=`<div class="cal-popup-row">⏰ ${info.upcoming.start_time} – ${info.upcoming.end_time}</div>`;
+    rows+=`<div class="cal-popup-row">⏱ ${info.upcoming.hours} hours</div>`;
+    rows+=`<div class="cal-popup-row">📍 ${WORKPLACE_NAME}</div>`;
+    if(info.upcoming.pay)rows+=`<div class="cal-popup-row">💰 €${info.upcoming.pay}</div>`;
+  }
+  if(info.completed)rows+=`<div class="cal-popup-row">✅ Completed: ${info.completed.hours}h · €${info.completed.pay}</div>`;
+
+  let actions='';
+  if(info.upcoming){
+    actions=`<div class="cal-popup-actions">
+      <button class="cal-popup-btn" onclick="editShiftInline('${dateStr}')">✏️ Edit</button>
+      <button class="cal-popup-btn cal-popup-btn-danger" onclick="deleteShiftInline('${info.upcoming.id}')">🗑️ Delete</button>
+    </div>`;
+  }
+
+  return `<div class="cal-popup-date">${fullLabel}</div>${rows}${actions}`;
+}
+
+function editShiftInline(dateStr){
+  const info=currentCalData.days[dateStr];
+  if(!info||!info.upcoming)return;
+  editingEventId=info.upcoming.id;
+  document.getElementById('shift-date').value=dateStr;
+  document.getElementById('shift-start').value=info.upcoming.start_time;
+  document.getElementById('shift-end').value=info.upcoming.end_time;
+  closeCalPopup();
+  showModal('addshift-modal');
+}
+
+async function deleteShift(eventId, btn){
+  if(!confirm('Delete this shift?'))return;
+  btn.disabled=true;
+  try{
+    const r=await fetch('/api/delete-shift',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:eventId})});
+    const d=await r.json();
+    if(d.success||d.deleted){
+      const card=document.getElementById('so-card-'+eventId);
+      if(card)card.remove();
+      showToast('Shift deleted');
+    }else{showToast('❌ '+(d.error||'Could not delete'));btn.disabled=false;}
+  }catch(e){showToast('Could not delete shift');btn.disabled=false;}
+}
+
+async function deleteShiftInline(eventId){
+  if(!confirm('Delete this shift?'))return;
+  try{
+    await fetch('/api/delete-shift',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:eventId})});
+    showToast('Shift deleted');
+    closeCalPopup();
+    refreshCalendar();
+  }catch(e){showToast('Could not delete shift');}
+}
+
+async function addShiftInline(dateStr){
+  const start=document.getElementById('cal-popup-start').value;
+  const end=document.getElementById('cal-popup-end').value;
+  if(!start||!end){showToast('Fill in both times!');return;}
+  try{
+    const r=await fetch('/api/add-shift',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:dateStr,start_time:start,end_time:end,note:'Added from calendar'})});
+    const d=await r.json();
+    if(d.success){showToast('Shift added!');closeCalPopup();refreshCalendar();}
+    else{showToast('❌ '+(d.error||'Could not add shift'));}
+  }catch(e){showToast('Could not add shift');}
+}
+
+/* Countdown */
+function startCountdown(){
+  const dE=document.getElementById('cd-days'),hE=document.getElementById('cd-hours'),mE=document.getElementById('cd-mins');
+  if(!dE)return;
+  let tot=(parseInt(dE.textContent)||0)*24*60+(parseInt(hE.textContent)||0)*60+(parseInt(mE.textContent)||0);
+  setInterval(()=>{if(tot<=0)return;tot--;dE.textContent=Math.floor(tot/(24*60));hE.textContent=Math.floor((tot%(24*60))/60);mE.textContent=String(tot%60).padStart(2,'0');},60000);
+}
+
+/* Nav */
+function setActiveNav(el){
+  document.querySelectorAll('.sb-item').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+/* Mobile sidebar drawer */
+function toggleMobileSidebar(){
+  const sidebar=document.querySelector('.sidebar');
+  const overlay=document.getElementById('mobile-overlay');
+  const isOpen=sidebar.classList.contains('mobile-open');
+  sidebar.classList.toggle('mobile-open',!isOpen);
+  overlay.classList.toggle('active',!isOpen);
+  if(!isOpen && window.ufMap){
+    setTimeout(()=>window.ufMap.invalidateSize(),320);
+  }
+}
+
+/* Overview tabs */
+function switchOvTab(el, tab){
+  document.querySelectorAll('.ov-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['buses','shifts-list'].forEach(t=>{
+    const el2=document.getElementById('tab-'+t);
+    if(el2)el2.style.display=t===tab?'flex':'none';
+  });
+  if(tab==='buses' && window.ufMap){
+    setTimeout(()=>window.ufMap.invalidateSize(), 50);
+  }
+}
+
+/* Modals */
+function showModal(id){ document.getElementById(id).classList.remove('hidden'); }
+function hideModal(id){ document.getElementById(id).classList.add('hidden'); }
+
+/* Goal */
+async function setGoal(){
+  const h=document.getElementById('goal-hours').value;
+  try{const r=await fetch('/api/set-goal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hours:parseInt(h)})});const d=await r.json();if(d.success){showToast('🎯 Goal updated!');setTimeout(()=>location.reload(),1500);}}catch(e){}
+}
+
+/* Socket */
+const socket=io();
+socket.on('roster_updated',()=>{showToast('Roster updated!');setTimeout(()=>location.reload(),2000);});
+socket.on('live_update',data=>{
+  if(data.buses)updateBuses(data.buses);
+  if(data.weather)updateWeather(data.weather);
+});
+setInterval(()=>socket.emit('request_update'),60000);
+
+function updateClock(){const now=new Date(),el=document.getElementById('current-time');if(el)el.textContent=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');}
+setInterval(updateClock,1000);updateClock();
+
+function applySavedSettings(){
+  const dm=document.getElementById('dark-mode-toggle');if(dm)dm.checked=!!SAVED_SETTINGS.dark_mode;
+
+  const quote=SAVED_SETTINGS.quote_style||'rajinikanth';
+  const s=document.getElementById('quote-style');if(s)s.value=quote;
+
+  const wg=document.getElementById('weekly-goal-hours');if(wg)wg.value=SAVED_SETTINGS.weekly_goal_hours||20;
+  const pr=document.getElementById('payday-reference');if(pr)pr.value=SAVED_SETTINGS.payday_reference||'';
+  const pf=document.getElementById('pay-frequency');if(pf)pf.value=SAVED_SETTINGS.pay_frequency||'weekly';
+  const glow=document.getElementById('ambient-glow-color');if(glow)glow.value=SAVED_SETTINGS.ambient_glow_color||'blue';
+  applyGlowTheme(SAVED_SETTINGS.ambient_glow_color||'blue');
+  const alerts=SAVED_SETTINGS.alerts_enabled||{};
+  const am=document.getElementById('alert-morning');if(am)am.checked=alerts.morning!==false;
+  const al=document.getElementById('alert-leave-now');if(al)al.checked=alerts.leave_now!==false;
+  const ar=document.getElementById('alert-rain');if(ar)ar.checked=alerts.rain!==false;
+}
+
+/* Prep checklist — persists per-day in localStorage */
+function evaluateChecklist(){
+  const list=document.getElementById('prep-list'),label=document.getElementById('prep-progress-label');
+  if(!list)return;
+
+  const todayKey=new Date().toISOString().split('T')[0];
+  const storeKey='prep-checklist-'+todayKey;
+  let checked={};
+  try{checked=JSON.parse(localStorage.getItem(storeKey)||'{}');}catch(e){checked={};}
+
+  const items=[];
+  if(!TODAY_SHIFT){
+    list.innerHTML='<div class="prep-item prep-item-fixed">Rest day — no shift today! 🎉</div>';
+    if(label)label.textContent='';
+    return;
+  }
+  if(TODAY_JOURNEY && TODAY_JOURNEY.leave_home && TODAY_JOURNEY.leave_home !== '--:--'){
+    items.push({id:'leave',text:`Leave home by ${TODAY_JOURNEY.leave_home}`});
+  }
+  if(RAIN_MM>0){
+    items.push({id:'umbrella',text:'Bring an umbrella ☔'});
+  }
+  items.push({id:'dress',text:`Dress for ${CT}°C — ${CW}`});
+  items.push({id:'charge',text:'Charge phone & headphones 🎧'});
+
+  list.innerHTML='';
+  let doneCount=0;
+  items.forEach(item=>{
+    const isChecked=!!checked[item.id];
+    if(isChecked)doneCount++;
+    const row=document.createElement('label');
+    row.className='prep-item'+(isChecked?' checked':'');
+    row.innerHTML=`<input type="checkbox" ${isChecked?'checked':''}> <span>${item.text}</span>`;
+    row.querySelector('input').addEventListener('change',e=>{
+      checked[item.id]=e.target.checked;
+      localStorage.setItem(storeKey,JSON.stringify(checked));
+      evaluateChecklist();
+    });
+    list.appendChild(row);
+  });
+
+  if(label)label.textContent=`${doneCount}/${items.length}`;
+}
+
+async function refreshBuses(){
+  try{const r=await fetch('/api/buses');const d=await r.json();if(d.success){updateBuses(d.data);showToast('🚌 Buses updated!');}}catch(e){}
+}
+
+function updateBuses(buses){
+  const list=document.getElementById('buses-list-table');
+  if(!list)return;
+  if(!buses||!buses.buses||!buses.buses.length){list.innerHTML='<div class="no-data">No buses due soon · Stop 833</div>';return;}
+  list.innerHTML=buses.buses.slice(0,5).map(b=>`<div class="ov-row grid-bus"><span class="bus-num-tag">${b.route}</span><div class="bus-dest-name">${b.destination}</div><div class="bus-time-due">${b.due_display}</div><div class="bus-status ${b.is_live?'live':'sched'}">${b.live_label}</div></div>`).join('');
+}
+
+function updateWeather(w){
+  if(!w)return;
+  const s=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+  s('ws-icon',gi(w.description)); s('ws-temp',w.temp+'°C');
+}
+
+async function uploadProfilePhoto(input){
+  const f=input.files[0];if(!f)return;showToast('Uploading...');
+  try{const fd=new FormData();fd.append('photo',f);const r=await fetch('/api/upload-profile-photo',{method:'POST',body:fd});const d=await r.json();
+  if(d.success){const reader=new FileReader();reader.onload=e=>{['profile-preview','sidebar-profile-img','topbar-profile-img'].forEach(id=>{const img=document.getElementById(id);if(img){img.style.display='block';img.src=e.target.result;}});};reader.readAsDataURL(f);showToast('✅ Profile photo saved!');}else{showToast('❌ '+(d.error||'Failed'));}}catch(e){showToast('❌ Upload failed');}
+}
+
+async function uploadWorkplacePhoto(input){
+  const f=input.files[0];if(!f)return;showToast('Uploading...');
+  try{const fd=new FormData();fd.append('photo',f);const r=await fetch('/api/upload-workplace-photo',{method:'POST',body:fd});const d=await r.json();
+  if(d.success){const reader=new FileReader();reader.onload=e=>{const imgs=document.querySelectorAll('.sb-logo img');imgs.forEach(img=>{img.style.display='block';img.src=e.target.result;});};reader.readAsDataURL(f);showToast('✅ Workplace photo saved!');}else{showToast('❌ '+(d.error||'Failed'));}}catch(e){showToast('❌ Upload failed');}
+}
+
+async function uploadRoster(input){
+  const f=input.files[0];if(!f)return;
+  const p=document.getElementById('upload-progress'),r=document.getElementById('upload-result');
+  p.classList.remove('hidden');r.classList.add('hidden');
+  const steps=['step-upload','step-claude','step-calendar','step-sheets','step-done'];
+  let i=0;const iv=setInterval(()=>{if(i<steps.length)document.getElementById(steps[i++]).classList.add('active');},5000);
+  try{const fd=new FormData();fd.append('file',f);const res=await fetch('/upload',{method:'POST',body:fd});clearInterval(iv);steps.forEach(s=>document.getElementById(s).classList.add('active'));
+  const d=await res.json();r.classList.remove('hidden');
+  if(d.success){r.innerHTML=`<div class="sbox">✅ ${d.work_days.length} shifts · ${d.total_hours}h · €${d.total_pay}</div>`;showToast('Done! Refreshing...');setTimeout(()=>location.reload(),3000);}
+  else{r.innerHTML=`<div class="ebox">❌ ${d.error||'Could not read roster'}</div>`;}}
+  catch(e){clearInterval(iv);r.classList.remove('hidden');r.innerHTML='<div class="ebox">❌ Upload failed</div>';}
+}
+
+async function addManualShift(){
+  const date=document.getElementById('shift-date').value,start=document.getElementById('shift-start').value,end=document.getElementById('shift-end').value,note=document.getElementById('shift-note').value;
+  if(!date||!start||!end){showToast('Fill in date and times!');return;}
+  const result=document.getElementById('shift-result');result.classList.remove('hidden');result.textContent='Saving...';
+  try{
+  if(editingEventId){
+    await fetch('/api/delete-shift',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:editingEventId})});
+    editingEventId=null;
+  }
+  const r=await fetch('/api/add-shift',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date,start_time:start,end_time:end,note})});const d=await r.json();
+  result.innerHTML=d.success?`<div class="sbox">✅ ${d.shift.date} · ${d.hours}h · €${d.pay}<br>⏰ ${d.bus_times.get_ready} → 🚌 ${d.bus_times.bus_departure} → ✅ ${d.bus_times.work_arrival}</div>`:`<div class="ebox">❌ ${d.error}</div>`;
+  if(d.success){showToast('Shift added!');refreshCalendar();}}catch(e){result.innerHTML='<div class="ebox">❌ Could not save</div>';}
+}
+
+function toggleDarkMode(isDark){
+  document.documentElement.setAttribute('data-theme', isDark?'dark':'light');
+  saveSettings();
+}
+
+function applyGlowTheme(color){
+  const root=document.documentElement;
+  const themes={
+    red:{glow:'var(--glow-red)',rgb:'239, 68, 68',accent:'#EF4444'},
+    blue:{glow:'var(--glow-blue)',rgb:'59, 130, 246',accent:'#3B82F6'},
+    purple:{glow:'var(--glow-purple)',rgb:'168, 85, 247',accent:'#A855F7'},
+    green:{glow:'var(--glow-emerald)',rgb:'34, 197, 94',accent:'#22C55E'},
+    orange:{glow:'var(--glow-orange)',rgb:'249, 115, 22',accent:'#F97316'},
+    pink:{glow:'var(--glow-pink)',rgb:'236, 72, 153',accent:'#EC4899'}
+  };
+  const t=themes[color]||themes.blue;
+  root.style.setProperty('--theme-glow',t.glow);
+  root.style.setProperty('--theme-glow-rgb',t.rgb);
+  root.style.setProperty('--theme-accent',t.accent);
+  const grad=document.getElementById('wpcGradient');
+  if(grad){
+    const stops=grad.querySelectorAll('stop');
+    stops[0].setAttribute('stop-color',t.accent);
+    if(color==='red'||color==='pink'){
+      stops[1].setAttribute('stop-color','#EC4899');
+    }else if(color==='blue'){
+      stops[1].setAttribute('stop-color','#3B82F6');
+    }else if(color==='purple'){
+      stops[1].setAttribute('stop-color','#A855F7');
+    }else if(color==='green'){
+      stops[1].setAttribute('stop-color','#22C55E');
+    }else if(color==='orange'){
+      stops[1].setAttribute('stop-color','#F97316');
+    }
+  }
+  const psdFill=document.querySelector('.psd-bar-fill');
+  if(psdFill){
+    if(color==='red'||color==='pink'){
+      psdFill.style.background='linear-gradient(90deg, #EF4444, #EC4899)';
+    }else if(color==='blue'){
+      psdFill.style.background='linear-gradient(90deg, #3B82F6, #8B5CF6)';
+    }else if(color==='purple'){
+      psdFill.style.background='linear-gradient(90deg, #A855F7, #EC4899)';
+    }else if(color==='green'){
+      psdFill.style.background='linear-gradient(90deg, #22C55E, #34D399)';
+    }else if(color==='orange'){
+      psdFill.style.background='linear-gradient(90deg, #F97316, #FB923C)';
+    }
+  }
+}
+
+async function saveSettings(){
+  SAVED_SETTINGS={
+    ...SAVED_SETTINGS,
+    dark_mode:document.getElementById('dark-mode-toggle')?.checked ?? false,
+    quote_style:document.getElementById('quote-style')?.value||'rajinikanth',
+    weekly_goal_hours:parseFloat(document.getElementById('weekly-goal-hours')?.value)||20,
+    payday_reference:document.getElementById('payday-reference')?.value||null,
+    pay_frequency:document.getElementById('pay-frequency')?.value||'weekly',
+    ambient_glow_color:document.getElementById('ambient-glow-color')?.value||'red',
+    alerts_enabled:{
+      morning:document.getElementById('alert-morning')?.checked ?? true,
+      leave_now:document.getElementById('alert-leave-now')?.checked ?? true,
+      rain:document.getElementById('alert-rain')?.checked ?? true
+    }
+  };
+  await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(SAVED_SETTINGS)});
+  showToast('Settings saved!');
+}
+function showToast(msg){
+  const t=document.createElement('div');t.className='toast';t.textContent=msg;
+  document.body.appendChild(t);setTimeout(()=>t.classList.add('show'),10);
+  setTimeout(()=>{t.classList.remove('show');setTimeout(()=>t.remove(),300);},3000);
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  applySavedSettings();
+  evaluateChecklist();
+  renderCalendarGrid(CALENDAR_DATA);
+  startCountdown();
+  updatePaydayFlip();
+  setInterval(updatePaydayFlip,60000);
+  startSportsTicker();
+  const d=document.getElementById('shift-date');if(d)d.value=new Date().toISOString().split('T')[0];
+
+  /* Close calendar popup when clicking outside it */
+  document.addEventListener('click',(e)=>{
+    const popup=document.getElementById('cal-popup');
+    if(popup && !popup.classList.contains('hidden') && !popup.contains(e.target)){
+      closeCalPopup();
+    }
+  });
+
+  /* Shrink header & sidebar on scroll */
+  const contentEl=document.querySelector('.content');
+  const pageHeader=document.querySelector('.page-header');
+  const sidebarEl=document.querySelector('.sidebar');
+  if(contentEl){
+    contentEl.addEventListener('scroll',()=>{
+      const scrolled=contentEl.scrollTop>20;
+      if(pageHeader)pageHeader.classList.toggle('scrolled',scrolled);
+      if(sidebarEl)sidebarEl.classList.toggle('scrolled',scrolled);
+    });
+  }
+
+  /* Weekly Pace day strip */
+  const strip=document.getElementById('day-strip');
+  if(strip){
+    const boxes=strip.querySelectorAll('.day-box');
+    const now=new Date();
+    const dayNum=now.getDay();
+    const mondayOffset=dayNum===0?-6:1-dayNum;
+    const monday=new Date(now);
+    monday.setDate(now.getDate()+mondayOffset);
+    const todayStr=now.toISOString().split('T')[0];
+    boxes.forEach((box,i)=>{
+      const dt=new Date(monday);
+      dt.setDate(monday.getDate()+i);
+      const dStr=dt.toISOString().split('T')[0];
+      if(UPCOMING_DATES.includes(dStr))box.classList.add('has-shift');
+      if(dStr===todayStr)box.classList.add('is-today');
+    });
+  }
+
+  /* Live route map */
+  const mapEl=document.getElementById('uf-map');
+  if(mapEl && typeof L!=='undefined'){
+    const map=L.map('uf-map',{zoomControl:false});
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      subdomains:'abc', maxZoom:19,
+      attribution:'&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const pin=(emoji,color,pulse)=>L.divIcon({
+      className:'uf-map-pin'+(pulse?' uf-pulse':''),
+      html:`<div class="uf-pin-circle" style="background:${color}">${emoji}</div>`,
+      iconSize:[28,28]
+    });
+
+    const home=[53.3267,-6.3933];
+    const busStop=[53.3270,-6.3925];
+    const luas=[53.3480,-6.2590];
+    const work=[53.3478,-6.2278];
+
+    L.marker(home,{icon:pin('🏠','#22C55E')}).addTo(map)
+      .bindPopup('🏠 Home — Aldi Hamilton Gardens');
+    L.marker(busStop,{icon:pin('🚌','#3B82F6',true)}).addTo(map)
+      .bindPopup('🚌 Bus Stop 833 — 8 min walk from home');
+    L.marker(luas,{icon:pin('🚆','#A855F7')}).addTo(map)
+      .bindPopup('🚆 Luas Abbey Street — 40 min on Route 122');
+    L.marker(work,{icon:pin('🏢','#FF6B35')}).addTo(map)
+      .bindPopup('🏢 Circle K The Point — 20 min from Luas');
+
+    L.polyline([home,busStop,luas,work],{color:'#FF6B35',weight:3,dashArray:'6 8'}).addTo(map);
+    map.setView([53.3350, -6.3100], 13);
+    window.ufMap=map;
+    setTimeout(()=>map.invalidateSize(), 100);
+    window.addEventListener('resize',()=>setTimeout(()=>map.invalidateSize(),100));
+  }
+});
+</script>
+</body>
+</html>
