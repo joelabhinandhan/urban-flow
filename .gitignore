@@ -12,3 +12,4 @@ spreadsheet_id.txt
 *.log
 server_out.log
 server_err.log
+cloudflared.exe
